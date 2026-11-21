@@ -1,0 +1,52 @@
+server:
+  port: 8080
+  shutdown: graceful
+  error:
+    include-message: always
+
+spring:
+  application:
+    name: snapsort-backend
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/snapsort}
+    username: ${SPRING_DATASOURCE_USERNAME:snapsort}
+    password: ${SPRING_DATASOURCE_PASSWORD:snapsort}
+    hikari:
+      maximum-pool-size: 10
+  servlet:
+    multipart:
+      max-file-size: 15MB
+      max-request-size: 16MB
+  mvc:
+    problemdetails:
+      enabled: true
+  jackson:
+    default-property-inclusion: always
+
+snapsort:
+  model-service:
+    url: ${MODEL_SERVICE_URL:http://localhost:8000}
+    connect-timeout: ${MODEL_SERVICE_CONNECT_TIMEOUT:5s}
+    # Real models on a CPU can take a while per receipt
+    read-timeout: ${MODEL_SERVICE_READ_TIMEOUT:300s}
+  storage:
+    dir: ${SNAPSORT_STORAGE_DIR:./data/images}
+  classification:
+    similarity-threshold: ${SNAPSORT_SIMILARITY_THRESHOLD:0.7}
+  processing:
+    workers: ${SNAPSORT_PROCESSING_WORKERS:2}
+    queue-capacity: ${SNAPSORT_PROCESSING_QUEUE:200}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+logging:
+  level:
+    com.snapsort: INFO
