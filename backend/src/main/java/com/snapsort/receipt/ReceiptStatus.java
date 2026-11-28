@@ -9,14 +9,5 @@ public enum ReceiptStatus {
     PROCESSING,
     NEEDS_REVIEW,
     CONFIRMED,
-    FAILED;
-
-    public boolean isBusy() {
-        return this == UPLOADED || this == PROCESSING;
-    }
-
-    /** A receipt can be (re-)read by the model unless it is already being read or has been confirmed. */
-    public boolean canReprocess() {
-        return this == FAILED || this == NEEDS_REVIEW;
-    }
+    FAILED
 }

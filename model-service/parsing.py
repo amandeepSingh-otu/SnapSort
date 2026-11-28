@@ -17,6 +17,7 @@ Receipt shape returned by normalize_receipt:
 from __future__ import annotations
 
 import json
+import math
 import re
 from datetime import date
 from decimal import Decimal, InvalidOperation
@@ -97,7 +98,8 @@ def parse_money(value: Any) -> Decimal | None:
         return None
     if isinstance(value, (int, float, Decimal)):
         try:
-            return Decimal(str(value)).quantize(CENT)
+            number = Decimal(str(value))
+            return number.quantize(CENT) if number.is_finite() else None
         except InvalidOperation:
             return None
 
@@ -159,7 +161,7 @@ def _date_candidates(value: Any) -> set[str]:
     """All ISO dates a printed date could mean. "03/04/2026" -> {2026-03-04, 2026-04-03}."""
     if value is None:
         return set()
-    s = str(value).strip().lower()
+    s = re.sub(r"(?<=\d)t(?=\d)", " ", str(value).strip().lower())
     out: set[str | None] = set()
 
     for y, m, d in re.findall(r"\b(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})\b", s):
@@ -206,9 +208,16 @@ def _num(value: Any) -> float | None:
     if value is None or isinstance(value, bool):
         return None
     if isinstance(value, (int, float)):
-        return float(value)
+        try:
+            number = float(value)
+        except OverflowError:
+            return None
+        return number if math.isfinite(number) else None
     m = re.search(r"-?\d+(?:[.,]\d+)?", str(value))
-    return float(m.group(0).replace(",", ".")) if m else None
+    if not m:
+        return None
+    number = float(m.group(0).replace(",", "."))
+    return number if math.isfinite(number) else None
 
 
 def _text(value: Any) -> str | None:
@@ -296,9 +305,11 @@ def _fix_total(subtotal, tax, total, paid, tax_trusted: bool, tol: Decimal = Dec
 def normalize_receipt(raw: dict | None) -> dict:
     """Coerce whatever the model produced into the receipt shape above."""
     raw = raw or {}
-    items_in = raw.get("items") or []
+    items_in = raw.get("items", raw.get("articles"))
     if isinstance(items_in, dict):
         items_in = [items_in]
+    elif not isinstance(items_in, list):
+        items_in = []
     items = []
     for it in items_in:
         if not isinstance(it, dict):
@@ -326,8 +337,8 @@ def normalize_receipt(raw: dict | None) -> dict:
     total = _fix_total(subtotal, tax, total, parse_money(raw.get("paid")), tax_trusted)
     currency = _text(raw.get("currency"))
     return {
-        "merchant": _text(raw.get("merchant")),
-        "date": parse_date(raw.get("date")),
+        "merchant": _text(raw.get("merchant", raw.get("store"))),
+        "date": parse_date(raw.get("date", raw.get("date_time"))),
         "currency": currency.upper()[:3] if currency else None,
         "items": items,
         "subtotal": subtotal,

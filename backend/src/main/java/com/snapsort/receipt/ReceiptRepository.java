@@ -2,11 +2,11 @@ package com.snapsort.receipt;
 
 import com.pgvector.PGvector;
 import com.snapsort.category.Classifier.Prediction;
-import com.snapsort.model.ExtractResponse.Item;
-import com.snapsort.model.ExtractResponse.Receipt;
 import com.snapsort.receipt.ReceiptDtos.EditReceipt;
 import com.snapsort.receipt.ReceiptDtos.ItemView;
 import com.snapsort.receipt.ReceiptDtos.ReceiptView;
+import com.snapsort.receipt.ReceiptJobResult.Item;
+import com.snapsort.receipt.ReceiptJobResult.Receipt;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
@@ -18,10 +18,6 @@ import org.springframework.stereotype.Repository;
 /** Receipt and item rows. Every read and write that comes from a request is filtered by user_id. */
 @Repository
 public class ReceiptRepository {
-
-    /** Just what the background job needs to (re-)process a receipt. */
-    public record ProcessingRef(long id, long userId, String imageKey, ReceiptStatus status) {
-    }
 
     private static final String VIEW_COLUMNS = """
             r.id, r.status, r.merchant_name, r.purchase_date, r.currency, r.subtotal, r.tax, r.total,
@@ -44,6 +40,23 @@ public class ReceiptRepository {
                 .param("uid", userId).query(Long.class).single();
     }
 
+    Optional<Long> lockPendingUpload(long id) {
+        return jdbc.sql("""
+                SELECT user_id FROM receipts
+                WHERE id = :id AND status = 'UPLOADED' AND image_key = ''
+                    AND NOT EXISTS (SELECT 1 FROM receipt_jobs WHERE receipt_id = :id)
+                FOR UPDATE SKIP LOCKED
+                """).param("id", id).query(Long.class).optional();
+    }
+
+    List<Long> abandonedUploadIds() {
+        return jdbc.sql("""
+                SELECT id FROM receipts
+                WHERE status = 'UPLOADED' AND image_key = '' AND created_at < now() - interval '1 hour'
+                ORDER BY created_at, id LIMIT 32
+                """).query(Long.class).list();
+    }
+
     public void startProcessing(long id, String imageKey) {
         jdbc.sql("""
                 UPDATE receipts SET image_key = :key, status = 'PROCESSING', error_message = NULL
@@ -55,21 +68,14 @@ public class ReceiptRepository {
     public boolean markReprocessing(long userId, long id) {
         return jdbc.sql("""
                 UPDATE receipts SET status = 'PROCESSING', error_message = NULL, confirmed_at = NULL
-                WHERE id = :id AND user_id = :uid AND status IN ('FAILED', 'NEEDS_REVIEW')""")
+                WHERE id = :id AND user_id = :uid AND image_key <> ''
+                    AND status IN ('FAILED', 'NEEDS_REVIEW')""")
                 .param("id", id).param("uid", userId).update() > 0;
     }
 
     public void setStatus(long id, ReceiptStatus status, String error) {
         jdbc.sql("UPDATE receipts SET status = :status, error_message = :error WHERE id = :id")
                 .param("status", status.name()).param("error", error).param("id", id).update();
-    }
-
-    /** After a crash or restart, receipts that were mid-way can't finish: mark them failed so they can be retried. */
-    public int failInterrupted() {
-        return jdbc.sql("""
-                UPDATE receipts SET status = 'FAILED',
-                       error_message = 'Processing was interrupted by a server restart. Retry it.'
-                WHERE status IN ('UPLOADED', 'PROCESSING')""").update();
     }
 
     public void saveExtraction(long id, Receipt r, String json, String model, Boolean totalsMatch, int ms) {
@@ -85,7 +91,7 @@ public class ReceiptRepository {
                 .param("tm", totalsMatch).param("ms", ms).param("id", id).update();
     }
 
-    public void setEmbeddingMs(long id, int ms) {
+    public void setEmbeddingMs(long id, Integer ms) {
         jdbc.sql("UPDATE receipts SET embedding_ms = :ms WHERE id = :id").param("ms", ms).param("id", id).update();
     }
 
@@ -97,11 +103,6 @@ public class ReceiptRepository {
     public Optional<ReceiptView> find(long userId, long id) {
         return jdbc.sql("SELECT " + VIEW_COLUMNS + " FROM receipts r WHERE r.user_id = :uid AND r.id = :id")
                 .param("uid", userId).param("id", id).query(ReceiptView.class).optional();
-    }
-
-    public Optional<ProcessingRef> processingRef(long id) {
-        return jdbc.sql("SELECT id, user_id, image_key, status FROM receipts WHERE id = :id")
-                .param("id", id).query(ProcessingRef.class).optional();
     }
 
     public Optional<String> imageKey(long userId, long id) {

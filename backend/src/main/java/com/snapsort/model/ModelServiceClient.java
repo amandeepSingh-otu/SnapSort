@@ -5,17 +5,14 @@ import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
-import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
-import org.springframework.util.LinkedMultiValueMap;
-import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 
-/** Calls the Python model service (/extract and /embed). Failures become {@link ModelServiceException}. */
+/** Calls the Python embedding endpoint for category names and examples. */
 @Component
 public class ModelServiceClient {
 
@@ -37,25 +34,6 @@ public class ModelServiceClient {
                             + (body.isBlank() ? "" : ": " + abbreviate(body, 300)));
                 })
                 .build();
-    }
-
-    public ExtractResponse extract(byte[] image, String filename) {
-        MultiValueMap<String, Object> form = new LinkedMultiValueMap<>();
-        form.add("file", new ByteArrayResource(image) {
-            @Override
-            public String getFilename() {
-                return filename == null || filename.isBlank() ? "receipt.jpg" : filename;
-            }
-        });
-        var response = call("/extract", () -> http.post().uri("/extract")
-                .contentType(MediaType.MULTIPART_FORM_DATA)
-                .body(form)
-                .retrieve()
-                .body(ExtractResponse.class));
-        if (response.receipt() == null) {
-            throw new ModelServiceException("Model service returned no receipt");
-        }
-        return response;
     }
 
     public EmbedResponse embed(List<String> texts) {

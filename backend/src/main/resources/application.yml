@@ -7,6 +7,19 @@ server:
 spring:
   application:
     name: snapsort-backend
+  task:
+    scheduling:
+      pool:
+        size: 2
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      acks: all
+      properties:
+        "[enable.idempotence]": true
+        "[max.block.ms]": 5000
+        "[delivery.timeout.ms]": 10000
+        "[request.timeout.ms]": 5000
   datasource:
     url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/snapsort}
     username: ${SPRING_DATASOURCE_USERNAME:snapsort}
@@ -27,15 +40,19 @@ snapsort:
   model-service:
     url: ${MODEL_SERVICE_URL:http://localhost:8000}
     connect-timeout: ${MODEL_SERVICE_CONNECT_TIMEOUT:5s}
-    # Real models on a CPU can take a while per receipt
-    read-timeout: ${MODEL_SERVICE_READ_TIMEOUT:300s}
+    read-timeout: ${MODEL_SERVICE_READ_TIMEOUT:900s}
   storage:
     dir: ${SNAPSORT_STORAGE_DIR:./data/images}
   classification:
     similarity-threshold: ${SNAPSORT_SIMILARITY_THRESHOLD:0.7}
-  processing:
-    workers: ${SNAPSORT_PROCESSING_WORKERS:2}
-    queue-capacity: ${SNAPSORT_PROCESSING_QUEUE:200}
+  receipt-queue:
+    worker-secret: ${SNAPSORT_RECEIPT_WORKER_SECRET:snapsort-local-worker}
+    lease-seconds: ${SNAPSORT_RECEIPT_LEASE_SECONDS:120}
+    heartbeat-seconds: ${SNAPSORT_RECEIPT_HEARTBEAT_SECONDS:30}
+    attempt-timeout-seconds: ${SNAPSORT_RECEIPT_ATTEMPT_TIMEOUT_SECONDS:900}
+    max-attempts: ${SNAPSORT_RECEIPT_MAX_ATTEMPTS:3}
+    backoff-seconds: ${SNAPSORT_RECEIPT_BACKOFF_SECONDS:30}
+    recovery-interval-ms: ${SNAPSORT_RECEIPT_RECOVERY_INTERVAL_MS:10000}
 
 management:
   endpoints:
