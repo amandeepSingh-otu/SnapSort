@@ -1,6 +1,7 @@
 """Local receipt inference: load once, process receipts, print unmodified replies."""
 
 import argparse
+from contextlib import nullcontext
 import logging
 from pathlib import Path
 import sys
@@ -50,23 +51,24 @@ It is very important to list every article.
 Extract all information from this receipt image and return it as a JSON object.'''
 
 
-def prepare_chunks(image_path: Path, directory: Path) -> list[Path]:
+def prepare_chunks(source: Path | Image.Image, directory: Path) -> list[Path]:
     """Resize to width 1024, overlap 200px, white padding at bottom/right."""
-    with Image.open(image_path) as source:
-        image = ImageOps.exif_transpose(source).convert("RGBA")
+    with (nullcontext(source) if isinstance(source, Image.Image) else Image.open(source)) as opened:
+        image = ImageOps.exif_transpose(opened).convert("RGBA")
         background = Image.new("RGBA", image.size, "white")
         background.alpha_composite(image)
         image = background.convert("RGB")
-    height = max(1, round(image.height * 1024 / image.width))
-    if height > 1024 + (MAX_IMAGES - 1) * 824:
-        raise ValueError(f"Receipt exceeds the {MAX_IMAGES}-chunk limit; split it first.")
-    image = image.resize((1024, height), Image.Resampling.LANCZOS)
+    max_height = 1024 + (MAX_IMAGES - 1) * 824
+    scale = min(1024 / image.width, max_height / image.height)
+    width = max(1, round(image.width * scale))
+    height = max(1, round(image.height * scale))
+    image = image.resize((width, height), Image.Resampling.LANCZOS)
     paths = []
     top = 0
     while True:
         bottom = min(top + 1024, height)
         square = Image.new("RGB", (1024, 1024), "white")
-        square.paste(image.crop((0, top, 1024, bottom)), (0, 0))
+        square.paste(image.crop((0, top, width, bottom)), (0, 0))
         path = directory / f"chunk-{len(paths):02d}.png"
         square.save(path)
         paths.append(path)
@@ -79,6 +81,7 @@ class ReceiptService:
     """Reusable CPU service; each call gets a fresh conversation, sharing one engine."""
 
     def __init__(self, model_path: Path | None = None, *, offline: bool = False,
+                 cache_dir: str | Path = ROOT / ".cache" / "huggingface",
                  max_output_tokens: int = 2048):
         if not 1 <= max_output_tokens <= 2048:
             raise ValueError("max_output_tokens must be between 1 and 2048")
@@ -86,7 +89,7 @@ class ReceiptService:
             LOG.info("Resolving model (first download is about 1.32 GB)...")
             model_path = Path(hf_hub_download(
                 repo_id=MODEL_REPO, filename=MODEL_FILE, revision=MODEL_REVISION,
-                cache_dir=ROOT / ".cache" / "huggingface", local_files_only=offline,
+                cache_dir=cache_dir, local_files_only=offline,
             ))
         if not model_path.is_file():
             raise FileNotFoundError(model_path)
@@ -99,11 +102,12 @@ class ReceiptService:
         self.max_output_tokens = max_output_tokens
         self._lock = threading.Lock()
 
-    def extract(self, image_path: str | Path) -> str:
+    def extract(self, image: str | Path | Image.Image) -> str:
         """Return model text verbatim, even if it is malformed JSON."""
         with self._lock, tempfile.TemporaryDirectory(prefix="receipt-") as temp:
-            paths = prepare_chunks(Path(image_path), Path(temp))
-            LOG.info("Processing %s (%d image chunks)...", image_path, len(paths))
+            source = image if isinstance(image, Image.Image) else Path(image)
+            paths = prepare_chunks(source, Path(temp))
+            LOG.info("Processing receipt (%d image chunks)...", len(paths))
             content = [{"type": "image", "path": str(path)} for path in paths]
             content.append({"type": "text", "text": PROMPT})
             with self.engine.create_conversation(

@@ -17,6 +17,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class ReceiptService {
@@ -29,22 +30,21 @@ public class ReceiptService {
     private final ReceiptRepository receipts;
     private final CategoryService categories;
     private final ImageStorage storage;
-    private final ReceiptProcessor processor;
+    private final ReceiptJobRepository jobs;
+    private final TransactionTemplate tx;
     private final double similarityThreshold;
 
     public ReceiptService(ReceiptRepository receipts, CategoryService categories, ImageStorage storage,
-                          ReceiptProcessor processor, AppProperties props) {
+                          ReceiptJobRepository jobs, TransactionTemplate tx, AppProperties props) {
         this.receipts = receipts;
         this.categories = categories;
         this.storage = storage;
-        this.processor = processor;
+        this.jobs = jobs;
+        this.tx = tx;
         this.similarityThreshold = props.classification().similarityThreshold();
     }
 
-    /**
-     * Step 1: save the photo, create the row, start processing in the background, return at once.
-     * Deliberately not one transaction: the background job must be able to see the committed row.
-     */
+    /** Stage the upload so the saved file can be reconciled if the process dies before enqueueing. */
     public long upload(long userId, byte[] bytes) {
         if (bytes == null || bytes.length == 0) {
             throw new BadRequestException("The file is empty");
@@ -54,14 +54,12 @@ public class ReceiptService {
         }
         long id = receipts.create(userId);
         String key = ImageStorage.keyFor(userId, id);
-        try {
+        tx.executeWithoutResult(status -> {
+            receipts.lockPendingUpload(id).orElseThrow(() -> new NotFoundException("Receipt", id));
             storage.save(key, bytes);
-        } catch (StorageException e) {
-            receipts.delete(userId, id);
-            throw e;
-        }
-        receipts.startProcessing(id, key);
-        processor.process(id);
+            receipts.startProcessing(id, key);
+            jobs.enqueue(id);
+        });
         return id;
     }
 
@@ -98,12 +96,16 @@ public class ReceiptService {
     }
 
     /** Re-reads a FAILED (or not yet confirmed) receipt from its saved photo, without re-uploading. */
+    @Transactional
     public void retry(long userId, long id) {
         if (!receipts.markReprocessing(userId, id)) {
             var r = receipts.find(userId, id).orElseThrow(() -> new NotFoundException("Receipt", id));
+            if (r.status() == ReceiptStatus.FAILED && receipts.imageKey(userId, id).isEmpty()) {
+                throw new ConflictException("The original upload did not finish. Upload the photo again.");
+            }
             throw new ConflictException("A receipt that is " + r.status() + " can't be re-read");
         }
-        processor.process(id);
+        jobs.enqueue(id);
     }
 
     public void delete(long userId, long id) {

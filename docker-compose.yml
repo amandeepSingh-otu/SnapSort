@@ -17,32 +17,80 @@ services:
       interval: 5s
       retries: 20
 
-  model-service:
-    build: ./model-service
+  kafka:
+    image: apache/kafka:4.1.1
     restart: unless-stopped
     environment:
-      EXTRACT_MODEL: ${EXTRACT_MODEL:-Qwen/Qwen3.5-0.8B}
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+    volumes:
+      - kafkadata:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD", "/opt/kafka/bin/kafka-topics.sh", "--bootstrap-server", "kafka:9092", "--list"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+
+  kafka-init:
+    image: apache/kafka:4.1.1
+    depends_on:
+      kafka:
+        condition: service_healthy
+    entrypoint: /opt/kafka/bin/kafka-topics.sh
+    command: ["--bootstrap-server", "kafka:9092", "--create", "--if-not-exists", "--topic", "receipt.uploaded", "--partitions", "1", "--replication-factor", "1", "--config", "cleanup.policy=compact"]
+
+  model-service:
+    build:
+      context: .
+      dockerfile: model-service/Dockerfile
+    restart: unless-stopped
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      SNAPSORT_RECEIPT_ATTEMPT_TIMEOUT_SECONDS: ${SNAPSORT_RECEIPT_ATTEMPT_TIMEOUT_SECONDS:-900}
       EMBED_MODEL: ${EMBED_MODEL:-Qwen/Qwen3-Embedding-0.6B}
-      FEW_SHOT_PROMPT: ${FEW_SHOT_PROMPT:-false}
+      RECEIPT_WORKER_BACKEND_URL: http://backend:8080
+      SNAPSORT_RECEIPT_WORKER_SECRET: ${SNAPSORT_RECEIPT_WORKER_SECRET:-snapsort-local-worker}
+      SNAPSORT_STORAGE_DIR: /data/images
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
     volumes:
       - hf-cache:/models
+      - images:/data/images:ro
 
   backend:
     build: ./backend
     restart: unless-stopped
     environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/snapsort
       SPRING_DATASOURCE_USERNAME: snapsort
       SPRING_DATASOURCE_PASSWORD: snapsort
       MODEL_SERVICE_URL: http://model-service:8000
+      MODEL_SERVICE_READ_TIMEOUT: ${MODEL_SERVICE_READ_TIMEOUT:-900s}
       SNAPSORT_STORAGE_DIR: /data/images
+      SNAPSORT_RECEIPT_WORKER_SECRET: ${SNAPSORT_RECEIPT_WORKER_SECRET:-snapsort-local-worker}
+      SNAPSORT_RECEIPT_LEASE_SECONDS: ${SNAPSORT_RECEIPT_LEASE_SECONDS:-120}
+      SNAPSORT_RECEIPT_HEARTBEAT_SECONDS: ${SNAPSORT_RECEIPT_HEARTBEAT_SECONDS:-30}
+      SNAPSORT_RECEIPT_ATTEMPT_TIMEOUT_SECONDS: ${SNAPSORT_RECEIPT_ATTEMPT_TIMEOUT_SECONDS:-900}
+      SNAPSORT_RECEIPT_MAX_ATTEMPTS: ${SNAPSORT_RECEIPT_MAX_ATTEMPTS:-3}
+      SNAPSORT_RECEIPT_BACKOFF_SECONDS: ${SNAPSORT_RECEIPT_BACKOFF_SECONDS:-30}
+      SNAPSORT_RECEIPT_RECOVERY_INTERVAL_MS: ${SNAPSORT_RECEIPT_RECOVERY_INTERVAL_MS:-10000}
       SNAPSORT_SIMILARITY_THRESHOLD: ${SNAPSORT_SIMILARITY_THRESHOLD:-0.7}
     volumes:
       - images:/data/images
     depends_on:
       postgres:
-        condition: service_healthy
-      model-service:
         condition: service_healthy
 
   frontend:
@@ -55,6 +103,7 @@ services:
         condition: service_healthy
 
 volumes:
+  kafkadata:
   pgdata:
   hf-cache:
   images:

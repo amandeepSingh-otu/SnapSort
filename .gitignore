@@ -9,6 +9,9 @@ backend/data/
 __pycache__/
 .venv/
 
+# Local model cache
+.cache/
+
 # Java
 backend/target/
 
