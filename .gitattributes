@@ -1,0 +1,8 @@
+# Normalize line endings; shell scripts must stay LF or they break inside Linux containers
+* text=auto
+*.sh text eol=lf
+mvnw text eol=lf
+*.cmd text eol=crlf
+*.jpg binary
+*.png binary
+*.ipynb text
