@@ -1,8 +1,8 @@
 # SnapSort local receipt runner
 
-TBD
+The Python worker and standalone runner extract receipt fields with
 [AlioLeuchtmann/receipt-to-json-models](https://huggingface.co/AlioLeuchtmann/receipt-to-json-models).
-Uses the model card's recommended **Qwen3.5 0.8B QAT v2 vision bundle** with
+The runner uses the model card's recommended **Qwen3.5 0.8B QAT v2 vision bundle** with
 LiteRT-LM on the CPU. The repository's `model.safetensors` is an older text-only
 checkpoint and cannot read receipt images.
 
@@ -185,7 +185,7 @@ File:       Qwen3.5-0.8B_receipts-QAT-v2_int8_1024.litertlm
 Runtime:    litert-lm 0.19.2, CPU text and vision backends
 ```
 
-These values match `receipt_service.py` and `requirements.txt`. The repository
+These values match `receipt_service.py` and `requirements-receipt.txt`. The repository
 also contains other models; their metadata must not be substituted for the
 selected vision bundle's architecture.
 
@@ -226,11 +226,11 @@ selected vision bundle's architecture.
 
 ## Setup
 
-Python 3.10+ and a supported LiteRT-LM platform are required. 
+Python 3.10+ and a supported LiteRT-LM platform are required. Run these commands from the repository root.
 
 ```sh
 python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m pip install -r model-service/requirements-receipt.txt
 ```
 
 ## Run the supplied receipts
@@ -240,7 +240,7 @@ The attached receipts have been copied to `samples/walmart.png` and
 by Git; copy your own images there if using a fresh clone.
 
 ```sh
-.venv/bin/python receipt_service.py
+.venv/bin/python model-service/receipt_service.py
 ```
 
 The first run downloads approximately 1.32 GB to `.cache/huggingface` inside
@@ -251,10 +251,10 @@ inference runs locally. CPU inference may take several minutes per receipt.
 Run other receipts, save raw responses, or run fully offline after downloading:
 
 ```sh
-.venv/bin/python receipt_service.py /path/to/receipt.png
-.venv/bin/python receipt_service.py --output-dir outputs
-.venv/bin/python receipt_service.py --offline
-.venv/bin/python receipt_service.py --model-path /path/to/model.litertlm
+.venv/bin/python model-service/receipt_service.py /path/to/receipt.png
+.venv/bin/python model-service/receipt_service.py --output-dir outputs
+.venv/bin/python model-service/receipt_service.py --offline
+.venv/bin/python model-service/receipt_service.py --model-path /path/to/model.litertlm
 ```
 
 Raw model text prints to stdout with a filename heading. Progress and native
@@ -263,6 +263,8 @@ response to `<image filename>.txt`. No JSON repair or receipt correction is
 applied: the model can misread text and occasionally emit invalid JSON.
 
 ## Reuse as a service
+
+From a Python module alongside `model-service/receipt_service.py`, with the repository root as the working directory:
 
 ```python
 from receipt_service import ReceiptService

@@ -12,7 +12,7 @@ from huggingface_hub import hf_hub_download
 import litert_lm
 from PIL import Image, ImageOps
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 MODEL_REPO = "AlioLeuchtmann/receipt-to-json-models"
 MODEL_REVISION = "7cec63ee26af1e71c57b7773f2c8027b20b467af"
 MODEL_FILE = "Qwen3.5-0.8B_receipts-QAT-v2_int8_1024.litertlm"

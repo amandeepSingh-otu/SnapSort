@@ -10,11 +10,10 @@ WORKDIR /app
 # (see pytorch.org) and give the container the GPU in docker-compose.yml.
 ARG TORCH_INDEX_URL=https://download.pytorch.org/whl/cpu
 RUN pip install --no-cache-dir torch --index-url ${TORCH_INDEX_URL}
-COPY model-service/requirements.txt .
-COPY receipt-runner/requirements.txt ./receipt-runner-requirements.txt
-RUN pip install --no-cache-dir -r requirements.txt -r receipt-runner-requirements.txt
+COPY requirements.txt requirements-receipt.txt ./
+RUN pip install --no-cache-dir -r requirements.txt
 
-COPY model-service/app.py model-service/models.py model-service/parsing.py model-service/receipt_worker.py receipt-runner/receipt_service.py ./
+COPY app.py models.py parsing.py receipt_worker.py receipt_service.py ./
 
 # Model weights download on first start into this folder; mount a volume so restarts are fast
 ENV HF_HOME=/models

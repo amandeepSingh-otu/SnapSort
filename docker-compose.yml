@@ -50,9 +50,7 @@ services:
     command: ["--bootstrap-server", "kafka:9092", "--create", "--if-not-exists", "--topic", "receipt.uploaded", "--partitions", "1", "--replication-factor", "1", "--config", "cleanup.policy=compact"]
 
   model-service:
-    build:
-      context: .
-      dockerfile: model-service/Dockerfile
+    build: ./model-service
     restart: unless-stopped
     environment:
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092

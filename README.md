@@ -45,7 +45,7 @@ Settings (put them in a `.env` file next to `docker-compose.yml`, or set them in
    queues the receipt in PostgreSQL. The page polls while the receipt is `PROCESSING`.
 2. **Read.** The outbox publisher sends the job ID, attempt number, and relative image key to
    `receipt.uploaded`. Python consumes one event at a time, starts that attempt, opens the saved photo,
-   and runs the [fine-tuned receipt reader](receipt-runner/README.md). It normalizes the extracted fields
+   and runs the [fine-tuned receipt reader](model-service/receipt-runner.md). It normalizes the extracted fields
    and checks whether the items add up to the total.
 3. **Categorize.** Python embeds the line items and returns the result to Java. Java uses pgvector to find the user's most similar example
    (cosine similarity) and the item gets that example's category. Below the threshold it is flagged for review.
@@ -65,7 +65,7 @@ There is no real login: two demo users (Alex and Sam) are picked in the header, 
 
 ```
 model-service/   FastAPI embedding endpoint, receipt worker, and receipt normalization
-receipt-runner/  Reusable LiteRT-LM receipt extractor and command-line runner
+  receipt_service.py   LiteRT-LM extractor and standalone command-line runner
 backend/         Spring Boot 4.2, Java 21 (Maven wrapper included)
   src/main/java/com/snapsort/
     config/      settings (AppProperties), web config

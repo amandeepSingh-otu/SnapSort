@@ -9,8 +9,11 @@ backend/data/
 __pycache__/
 .venv/
 
-# Local model cache
+# Local model cache and private runner artifacts
 .cache/
+*.litertlm
+/samples/*.png
+/outputs/
 
 # Java
 backend/target/
