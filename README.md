@@ -14,8 +14,6 @@ We use two pretrained neural networks:
 We didn't train either model ourselves. When you fix a wrong category, we just save that item as a new
 example, so next time it gets matched correctly.
 
-- **Demo video:** [YouTube link](PLACEHOLDER_VIDEO_URL)
-
 ## Screenshots
 
 **1. Categories.** Each category is just a name and a few examples. Nothing is trained, and every correction
