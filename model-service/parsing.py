@@ -25,9 +25,6 @@ from typing import Any
 
 CENT = Decimal("0.01")
 
-# ---------------------------------------------------------------------------
-# JSON extraction
-# ---------------------------------------------------------------------------
 
 _THINK_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
 _FENCE_RE = re.compile(r"```(?:json)?", re.IGNORECASE)
@@ -86,12 +83,6 @@ def extract_json(text: str) -> dict | None:
             return value
     return None
 
-
-# ---------------------------------------------------------------------------
-# Money
-# ---------------------------------------------------------------------------
-
-
 def parse_money(value: Any) -> Decimal | None:
     """Parse a price into a Decimal with cents: "$4.99", "4,99", "1,234.50", "(2.00)" -> -2.00."""
     if value is None or isinstance(value, bool):
@@ -125,11 +116,6 @@ def parse_money(value: Any) -> Decimal | None:
     except InvalidOperation:
         return None
     return -num if negative else num
-
-
-# ---------------------------------------------------------------------------
-# Dates
-# ---------------------------------------------------------------------------
 
 _MONTHS = {
     m: i
@@ -198,12 +184,6 @@ def parse_date(value: Any) -> str | None:
         return _iso(_year(m.group(3)), int(m.group(1)), int(m.group(2))) or cands[0]
     return cands[0]
 
-
-# ---------------------------------------------------------------------------
-# Receipt normalization
-# ---------------------------------------------------------------------------
-
-
 def _num(value: Any) -> float | None:
     if value is None or isinstance(value, bool):
         return None
@@ -219,17 +199,11 @@ def _num(value: Any) -> float | None:
     number = float(m.group(0).replace(",", "."))
     return number if math.isfinite(number) else None
 
-
 def _text(value: Any) -> str | None:
     if value is None:
         return None
     s = str(value).strip()
     return s or None
-
-
-# ---------------------------------------------------------------------------
-# Summary lines the model wrongly lists as items (SUBTOTAL, GST 5%, TOTAL, CASH, CHANGE, ...)
-# ---------------------------------------------------------------------------
 
 # A line is a summary line when, after removing numbers, prices, %, card digits and punctuation, every word
 # left is one of these. "TOTAL $5.88" and "GST 5% $0.26" match; "TOTAL CEREAL 3.99" doesn't ("cereal").
@@ -260,7 +234,6 @@ def _summary_kind(text: str | None) -> str | None:
                                              "mastercard", "debit", "credit", "amex", "interac", "items", "item"}:
         return "total"
     return "other"
-
 
 def _drop_summary_lines(items: list[dict], subtotal, tax, total):
     """Remove summary lines from the items and use their amounts to fill or fix subtotal, tax and total."""
