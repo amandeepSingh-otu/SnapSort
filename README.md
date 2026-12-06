@@ -173,8 +173,7 @@ takes about a second. We only use Kafka for receipts because they take minutes.
 
 **Why Kafka and the outbox?** Reading a receipt takes a few minutes, so we can't make the upload wait. And
 since the job is saved in the database first, nothing gets lost if Kafka goes down for a bit. If something
-fails, the job gets retried. There's more detail in the
-[queue design notes](backend/receipt-job-queue-plan.md).
+fails, the job gets retried. 
 
 We didn't build real login. There are two demo users (Alex and Sam) you can switch between in the header.
 
